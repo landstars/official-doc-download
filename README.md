@@ -1,0 +1,96 @@
+# Official Doc Download
+
+面向 WorkBuddy / Claude Code 等支持 `SKILL.md` 的 Agent：把“找官方 datasheet、app note、标准、选型表”从反复试错变成可复用流程。
+
+它解决的不是“点下载按钮”，而是：
+
+- 下载按钮不清楚、页面是 SPA、DOM 里没有文件链接
+- 直接请求返回 403、空页或登录页 HTML
+- CSV/Excel 按钮只导出当前页或前 2,000 行
+- 每次都要重新判断站点结构，重复踩同一面墙
+- 下载后不知道文件是否完整、是否真是 PDF
+
+## 安装
+
+### WorkBuddy
+
+把本仓库打包成 ZIP（或直接下载 release 中的 ZIP），在 WorkBuddy 的「技能 → 导入技能」中上传。
+
+### 手动安装
+
+把整个目录放到：
+
+```text
+~/.workbuddy/skills/official-doc-download/
+```
+
+或项目级：
+
+```text
+<project>/.codebuddy/skills/official-doc-download/
+```
+
+## 使用
+
+Agent 会在“官网下载、datasheet 找不到、403、下载按钮无反应、CSV 行数不对、SPA 文档页”等场景自动触发。
+
+手动探针：
+
+```bash
+python scripts/probe_url.py "https://vendor.example/document/123"
+python scripts/probe_url.py "https://vendor.example/document/123" --referer "https://vendor.example/product"
+python scripts/probe_url.py "https://vendor.example/document/123" --out inbox/source.pdf
+```
+
+保存 HTML 后提取候选：
+
+```bash
+python scripts/probe_url.py "https://vendor.example/product" --out page.html
+python scripts/extract_candidates.py page.html --base "https://vendor.example/product"
+```
+
+## 流程
+
+```text
+定义目标
+  ↓
+找官方入口（产品页 / Support / 文档搜索 / sitemap）
+  ↓
+判断页面类型（静态直链 / API / SPA / 客户端导出 / 反爬 / 登录）
+  ↓
+URL 探针（状态、类型、长度、候选链接）
+  ↓
+按类型取数
+  ↓
+降级：完整头 → cookie → SSL → 搜索引擎 UA → Edge+CDP
+  ↓
+校验：魔数 / 哈希 / 行数 / 页面总数
+  ↓
+记录下载配方（含失败路径）
+```
+
+细节和站点模式见 [`references/site-playbook.md`](references/site-playbook.md)。
+
+## 边界
+
+- 只处理公开、可合法获取的官方资料。
+- 不绕过登录、付费墙、验证码或访问控制。
+- 需要账号、采购或 GUI 客户端时，停止自动抓取并记录。
+- 不保证所有厂商站点可用；站点改版后需要更新配方。
+
+## 文件
+
+```text
+SKILL.md
+scripts/probe_url.py             # 单 URL 探针 + 可选下载 + SHA-256
+scripts/extract_candidates.py    # 从 HTML 提取文档/API 候选
+references/site-playbook.md      # 页面类型、降级顺序、站点模式
+```
+
+## 版本
+
+- `1.0.0`：首个公开版。覆盖官方入口、静态/API/SPA、403 降级、下载校验与配方记录。
+
+## License
+
+MIT
