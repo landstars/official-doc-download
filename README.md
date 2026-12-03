@@ -87,6 +87,14 @@ scripts/extract_candidates.py    # 从 HTML 提取文档/API 候选
 references/site-playbook.md      # 页面类型、降级顺序、站点模式
 ```
 
+## 迭代与发布
+
+版本以 `SKILL.md` 的 `version` 为准；仓库是唯一版本源。改完先校验、打包，再打 tag 和 Release，最后覆盖安装本机技能。流程见 [`RELEASING.md`](RELEASING.md)。
+
+```bash
+python scripts/package_skill.py
+```
+
 ## 版本
 
 - `1.0.0`：首个公开版。覆盖官方入口、静态/API/SPA、403 降级、下载校验与配方记录。
