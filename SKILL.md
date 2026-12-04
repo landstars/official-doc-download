@@ -2,7 +2,7 @@
 name: official-doc-download
 slug: official-doc-download
 displayName: 官方资料检索与下载
-version: 1.0.0
+version: 1.1.0
 summary: 定位、探测并下载公开的厂商文档，处理 SPA、API、403 与不完整导出。
 license: MIT
 description: This skill should be used when locating, probing, or downloading public official documents (datasheets, app notes, standards, selection tables, reference designs) from vendor or standards-body websites. Trigger it when a download button is unclear, a page is SPA-rendered, a direct link returns 403/HTML, a CSV only contains partial rows, or a repeatable download recipe is needed. It covers official source discovery, static/API/SPA classification, request probing, browser fallback, file validation, naming, and handoff to the knowledge base.
@@ -54,9 +54,30 @@ agent_created: true
 python scripts/probe_url.py "https://vendor.example/document/123"
 python scripts/probe_url.py "https://vendor.example/document/123" --referer "https://vendor.example/product"
 python scripts/probe_url.py "https://vendor.example/document/123" --out inbox/source.pdf
+python scripts/probe_url.py "https://vendor.example/document/123" --out inbox/source.pdf --json
+python scripts/probe_url.py "https://vendor.example/api/search" --header "Accept: application/json"
+python scripts/probe_url.py "https://vendor.example/product" --cookie "notice=accepted"
+python scripts/probe_url.py "https://vendor.example/document/123" --insecure
 ```
 
 探针会输出 HTTP 状态、最终 URL、Content-Type、长度、Content-Disposition、检测到的文件类型、HTML 标题、`__NEXT_DATA__` 标记和候选链接。
+
+**退出码**：`0` 成功且已保存文件校验通过；`2` 请求失败（HTTP / TLS / 网络）；`3` 文件已保存但校验不通过（空文件或字节不符）。批量脚本按这三类分流，不要只看 `0/非 0`。
+
+**错误分类**（`ERROR_KIND` / JSON 的 `error_kind`）：
+
+| 值 | 含义 | 下一步 |
+|---|---|---|
+| `blocked` | WAF / 挑战页（403、429、503 或 `cf-mitigated`、挑战页文案） | 按降级顺序处理，不要判为文件不存在 |
+| `not_found` | 404 / 410 | 换文档号或回到产品页重新定位 |
+| `http_error` | 其他 4xx | 看响应头，多半是参数或 header 问题 |
+| `server_error` | 5xx | 稍后重试，记录时间 |
+| `tls_error` | 证书链校验失败 | 本机 CA 库问题，不是站点问题；用 `--insecure` 复现，不要当成站点挂了 |
+| `network_error` | DNS / 连接失败 | 查网络与域名 |
+
+`--cookie` 只用于「公开但需点击接受条款」的页面；登录态、付费墙一律停手，不要用 cookie 借会话。
+
+**JSON 输出**（`--json`）字段固定为：`schema_version / url / final_url / status / content_type / content_length / content_disposition / detected_type / title / next_data / script_count / candidates / saved / bytes / sha256 / verification / error_kind / error / headers`。`verification` 含 `status / reason / bytes / declared_bytes / bytes_match / truncated`，`reason` 取 `size_ok`、`size_unverified`、`bytes_mismatch`、`truncated_response`、`empty_file`。字段只增不改，改名必须升 major。
 
 若返回 HTML：
 
@@ -73,7 +94,7 @@ python scripts/extract_candidates.py page.html --base "https://vendor.example/pr
 - **API**：在浏览器 Network 里找返回文档数组的请求，记录 URL、方法、必要 header、分页字段；用最小请求复现。
 - **SPA**：找 `__NEXT_DATA__` 或 script 里的 JSON，定位数据源；不要只看渲染后的 DOM。
 - **客户端导出**：对比页面总数与导出文件行数；不足就找查询接口或分面。
-- **反爬**：按“完整头 → cookie → SSL 关闭吊销 → 搜索引擎 UA → Edge+CDP”顺序降级；每步记录结果。
+- **反爬**：按「`--header` 补全头 → `--cookie` 过条款页 → `--insecure` 排除本机 CA → 搜索引擎 UA → Edge+CDP」顺序降级；每步记录 `error_kind`。
 - **登录/付费**：停止；记录账号、采购或人工导出需求。
 
 ### 6. 下载后必须验证
@@ -81,14 +102,15 @@ python scripts/extract_candidates.py page.html --base "https://vendor.example/pr
 至少检查：
 
 1. 文件大小 > 0
-2. 魔数匹配：PDF `%PDF-`、ZIP `PK`、XLSX 为 ZIP 容器
-3. `Content-Type` 不是登录页 HTML
-4. SHA-256 已计算
-5. PDF 能打开，标题/首页文本与目标一致；扫描件记录“无文字层”
-6. 选型表行数与页面总数对账
-7. 压缩包列出文件清单
+2. 字节数对账：已写字节 == `Content-Length`；不一致按截断处理（`VERIFY failed bytes_mismatch`），不重试前先换路径
+3. 魔数匹配：PDF `%PDF-`、ZIP `PK`、XLSX 为 ZIP 容器
+4. `Content-Type` 不是登录页 HTML
+5. SHA-256 已计算（注意口径：这是「本机已保存字节」的哈希，不是厂商公布的哈希）
+6. PDF 能打开，标题/首页文本与目标一致；扫描件记录“无文字层”
+7. 选型表行数与页面总数对账
+8. 压缩包列出文件清单
 
-不通过就标记失败，不把 HTML 登录页改名成 PDF。
+不通过就标记失败，不把 HTML 登录页改名成 PDF。**魔数只能证明文件开头对**：64 KB 的 PDF 片段同样以 `%PDF-` 开头，所以字节对账不可省。
 
 ### 7. 记录下载配方
 
@@ -111,13 +133,15 @@ HTTP 状态 / Content-Type / 大小 / SHA-256 / 验证结果 /
 
 ## 与其他流程的衔接
 
-- 下载前先查知识库 `sources/P0-P1清单.md`，避免重复下载。
-- 下载后交 `ingest.py` 命名、分类、写索引；不让下载脚本直接改 `index.tsv`。
-- 选型表走 ETL 入 `parts.db`，PDF 走 `pdf_text.py` 提取。
-- 任何批量下载前后跑 `audit.py`，差异逐条解释。
+- 下载前先查本项目已有的资料清单，避免重复下载。
+- 下载脚本只负责取文件与校验，不改索引、不改台账；命名、分类、写索引交给使用方自己的入库流程。
+- 选型表走表格 ETL 入本地库，PDF 走文本提取；两者都先过第 6 步校验。
+- 批量下载前后各记一次清单快照，差异逐条解释。
 
 ## 资源
 
-- `scripts/probe_url.py`：单 URL 探针，识别类型、候选链接，可保存文件并算 SHA-256。
+- `scripts/probe_url.py`：单 URL 探针，识别类型与错误分类，可保存文件、对账字节数并算 SHA-256。
 - `scripts/extract_candidates.py`：从保存的 HTML 提取文档链接、脚本和 API 候选。
+- `scripts/package_skill.py`：打成 WorkBuddy 可导入的 ZIP。
 - `references/site-playbook.md`：静态站、CMS、SPA、客户端导出、反爬、登录站的判断与处置，以及已见过的站点模式。
+- `tests/test_probe.py`：离线回归测试，用本地 HTTP 服务覆盖大文件完整性、登录页 HTML、Next.js 页、空文件、截断响应、挑战页、404。

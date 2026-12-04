@@ -40,7 +40,14 @@ Agent 会在“官网下载、datasheet 找不到、403、下载按钮无反应�
 python scripts/probe_url.py "https://vendor.example/document/123"
 python scripts/probe_url.py "https://vendor.example/document/123" --referer "https://vendor.example/product"
 python scripts/probe_url.py "https://vendor.example/document/123" --out inbox/source.pdf
+python scripts/probe_url.py "https://vendor.example/document/123" --out inbox/source.pdf --json
+python scripts/probe_url.py "https://vendor.example/api/search" --header "Accept: application/json"
+python scripts/probe_url.py "https://vendor.example/product" --cookie "notice=accepted"
 ```
+
+退出码：`0` 成功并校验通过、`2` 请求失败、`3` 已保存但校验不通过。`--json` 输出固定字段，便于批量脚本消费；`error_kind` 区分 `blocked` / `not_found` / `http_error` / `server_error` / `tls_error` / `network_error`。
+
+`--cookie` 只用于「公开但需接受条款」的页面，登录态与付费墙一律停手。`--insecure` 仅用于排除本机 CA 证书链问题，不是用来绕过站点限制。
 
 保存 HTML 后提取候选：
 
@@ -82,9 +89,11 @@ URL 探针（状态、类型、长度、候选链接）
 
 ```text
 SKILL.md
-scripts/probe_url.py             # 单 URL 探针 + 可选下载 + SHA-256
+scripts/probe_url.py             # 单 URL 探针 + 可选下载 + 字节对账 + SHA-256
 scripts/extract_candidates.py    # 从 HTML 提取文档/API 候选
+scripts/package_skill.py         # 打包成可导入 ZIP
 references/site-playbook.md      # 页面类型、降级顺序、站点模式
+tests/test_probe.py              # 离线回归测试（本地 HTTP 服务，不联网）
 ```
 
 ## 迭代与发布
@@ -97,6 +106,7 @@ python scripts/package_skill.py
 
 ## 版本
 
+- `1.1.0`：修复 `--out` 只保存前 64 KB 的截断缺陷，增加字节数对账与 `--json`、`--header`、`--cookie`、`--insecure`，`error_kind` 区分 WAF 挑战页与 404，补离线回归测试。
 - `1.0.0`：首个公开版。覆盖官方入口、静态/API/SPA、403 降级、下载校验与配方记录。
 
 ## License

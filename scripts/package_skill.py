@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NAME = ROOT.name
-SKIP_DIRS = {'.git', '__pycache__', 'dist', 'inbox'}
+SKIP_DIRS = {'.git', '__pycache__', 'dist', 'inbox', 'tests'}
 SKIP_SUFFIX = {'.pyc', '.zip'}
 
 

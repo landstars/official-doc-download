@@ -18,11 +18,12 @@
 
 ```bash
 python -m py_compile scripts/probe_url.py scripts/extract_candidates.py scripts/package_skill.py
+python tests/test_probe.py
 python scripts/package_skill.py
 ```
 
-4. 用真实 URL 跑一次探针；至少覆盖一个 HTML 页面和一个直接文件。
-5. 检查公开包无密钥、无本机绝对路径、无内部项目信息。
+4. 用真实 URL 跑一次探针；至少覆盖一个 HTML 页面和一个直接文件，并确认 `--out` 的 `VERIFY` 为 `ok`、`BYTES` 与 `Content-Length` 一致。
+5. 检查公开包无密钥、无本机绝对路径、无内部项目信息（含内部脚本名与台账文件名）。
 
 ## 发布
 
@@ -36,7 +37,7 @@ gh release create vX.Y.Z "dist/official-doc-download-X.Y.Z.zip" \
   --title "vX.Y.Z" --notes "<变更说明>"
 ```
 
-发布前必须确认 `main` 干净，tag 未重复。
+发布前必须确认 `main` 干净，tag 未重复，且 **tag 指向 main 的最新提交**（`git rev-parse main` 与 `git rev-list -n1 vX.Y.Z` 一致）。若 tag 落在旧提交上，Release 附件会与仓库内容不符。
 
 ## 本机安装
 
