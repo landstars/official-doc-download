@@ -17,8 +17,9 @@
 3. 本地校验：
 
 ```bash
-python -m py_compile scripts/probe_url.py scripts/extract_candidates.py scripts/package_skill.py
-python tests/test_probe.py
+python -m py_compile scripts/probe_url.py scripts/extract_candidates.py \
+    scripts/sites/panasonic_models.py scripts/package_skill.py
+python -m unittest discover -s tests -v
 python scripts/package_skill.py
 ```
 

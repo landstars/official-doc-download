@@ -2,7 +2,7 @@
 name: official-doc-download
 slug: official-doc-download
 displayName: 官方资料检索与下载
-version: 1.1.0
+version: 1.2.0
 summary: 定位、探测并下载公开的厂商文档，处理 SPA、API、403 与不完整导出。
 license: MIT
 description: This skill should be used when locating, probing, or downloading public official documents (datasheets, app notes, standards, selection tables, reference designs) from vendor or standards-body websites. Trigger it when a download button is unclear, a page is SPA-rendered, a direct link returns 403/HTML, a CSV only contains partial rows, or a repeatable download recipe is needed. It covers official source discovery, static/API/SPA classification, request probing, browser fallback, file validation, naming, and handoff to the knowledge base.
@@ -43,6 +43,7 @@ agent_created: true
 | 文档列表由 XHR/Fetch 返回 | CMS/API | 抓接口、记录 header |
 | 页面含 `__NEXT_DATA__` 或内容在 script | Next.js/SPA | 查内嵌 JSON 和 API |
 | 下载按钮只导出当前页 | 客户端导出 | 找背后查询接口/分面 |
+| 点下载后浏览器直接存文件，Network 里是 POST | 服务端导出（表单 POST） | 逐页复现 POST 字段，导出上限 = 当页选择数 |
 | curl 403、页面空、挑战页 | 反爬/WAF | 按降级顺序处理 |
 | 必须登录或付费 | 受限 | 停止自动抓取，记录后交用户 |
 
@@ -94,6 +95,7 @@ python scripts/extract_candidates.py page.html --base "https://vendor.example/pr
 - **API**：在浏览器 Network 里找返回文档数组的请求，记录 URL、方法、必要 header、分页字段；用最小请求复现。
 - **SPA**：找 `__NEXT_DATA__` 或 script 里的 JSON，定位数据源；不要只看渲染后的 DOM。
 - **客户端导出**：对比页面总数与导出文件行数；不足就找查询接口或分面。
+- **服务端导出**：按钮提交表单、服务端即时生成文件时（常见 Drupal 列表），取隐藏字段 `form_build_id` 与行选择字段，逐页 POST；导出只含当页所选，行数必须与页面总数对账。带站点适配器的见 `scripts/sites/`。
 - **反爬**：按「`--header` 补全头 → `--cookie` 过条款页 → `--insecure` 排除本机 CA → 搜索引擎 UA → Edge+CDP」顺序降级；每步记录 `error_kind`。
 - **登录/付费**：停止；记录账号、采购或人工导出需求。
 
@@ -142,6 +144,7 @@ HTTP 状态 / Content-Type / 大小 / SHA-256 / 验证结果 /
 
 - `scripts/probe_url.py`：单 URL 探针，识别类型与错误分类，可保存文件、对账字节数并算 SHA-256。
 - `scripts/extract_candidates.py`：从保存的 HTML 提取文档链接、脚本和 API 候选。
+- `scripts/sites/panasonic_models.py`：松下工业（CN）型号页选型表导出，逐页表单 POST + 行数对账 + 失败重试。
 - `scripts/package_skill.py`：打成 WorkBuddy 可导入的 ZIP。
-- `references/site-playbook.md`：静态站、CMS、SPA、客户端导出、反爬、登录站的判断与处置，以及已见过的站点模式。
-- `tests/test_probe.py`：离线回归测试，用本地 HTTP 服务覆盖大文件完整性、登录页 HTML、Next.js 页、空文件、截断响应、挑战页、404。
+- `references/site-playbook.md`：静态站、CMS、SPA、客户端导出、服务端表单导出、反爬、登录站的判断与处置，以及已见过的站点模式。
+- `tests/`：离线回归测试，用本地 HTTP 服务覆盖大文件完整性、登录页 HTML、Next.js 页、空文件、截断响应、挑战页、404，以及松下导出与对账重试。

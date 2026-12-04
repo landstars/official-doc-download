@@ -91,9 +91,10 @@ URL 探针（状态、类型、长度、候选链接）
 SKILL.md
 scripts/probe_url.py             # 单 URL 探针 + 可选下载 + 字节对账 + SHA-256
 scripts/extract_candidates.py    # 从 HTML 提取文档/API 候选
+scripts/sites/panasonic_models.py # 松下型号页选型表导出（表单 POST + 对账）
 scripts/package_skill.py         # 打包成可导入 ZIP
 references/site-playbook.md      # 页面类型、降级顺序、站点模式
-tests/test_probe.py              # 离线回归测试（本地 HTTP 服务，不联网）
+tests/                           # 离线回归测试（本地 HTTP 服务，不联网）
 ```
 
 ## 迭代与发布
@@ -106,6 +107,7 @@ python scripts/package_skill.py
 
 ## 版本
 
+- `1.2.0`：新增「服务端表单导出」站点模式与松下工业（CN）适配器 `scripts/sites/panasonic_models.py`（逐页 POST 导出选型表、行数与页面总数对账、对不上换会话重试一次），补对应离线测试。
 - `1.1.0`：修复 `--out` 只保存前 64 KB 的截断缺陷，增加字节数对账与 `--json`、`--header`、`--cookie`、`--insecure`，`error_kind` 区分 WAF 挑战页与 404，补离线回归测试。
 - `1.0.0`：首个公开版。覆盖官方入口、静态/API/SPA、403 降级、下载校验与配方记录。
 

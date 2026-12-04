@@ -77,6 +77,20 @@
 
 把“账号/采购”交用户，不把“可能需要登录”当成“下载失败”。
 
+### G. 服务端渲染列表 + 表单导出（POST 返回文件）
+
+特征：列表是服务端渲染，DOM 里已有全量行；「下载选中项」按钮不是文件链接，而是一个 `<form>` 提交，服务端按提交的勾选项即时生成 CSV。常见于 Drupal 与老式 CMS 的选型检索页。
+
+做法：
+1. GET 列表页，取隐藏字段 `form_build_id`（每页各自不同）与每行复选框的 `name`/`value`。
+2. 每页发一次 POST：把当页全部行按数组字段提交，附带 `form_id` 与按钮名 `op=<按钮文字>`。
+3. 检查返回 `Content-Type` 是否为 `text/csv`、`application/vnd.ms-excel`，以及长度是否与行数相称。
+4. 分页逐页导出，按首列（型号）去重合并。
+5. 合并行数必须与页面声明的总数对账；不一致先换新会话重试一次，仍不符就不要写盘。
+6. 每页选择上限（常见 100 条）是硬限制：一次 POST 拿不到超过当页的行数，调大 `per_page` 也绕不过去。
+
+判据：`Content-Disposition` 有 `.csv` 文件名、返回体以 BOM 或表头开头，才算真拿到文件；返回 HTML 说明表单校验或会话过期，要重取 `form_build_id`。
+
 ## 3. 已见过的站点模式
 
 | 站点/类型 | 现象 | 可用路径 |
@@ -88,6 +102,8 @@
 | TI | 下载按钮是 ag-Grid 客户端导出 | 找 `selectionmodel/api/gpn/result-list` 等官方接口，不点按钮硬导 |
 | Akamai 403 | curl/headless 全挂 | Edge 图形模式 + CDP；仍不行则人工 |
 | Samtec / TE | 页面改版或 403 | 先产品页，再 Support/Technical Resources；记录失效路径 |
+| 松下 industrial.panasonic.cn | Drupal SSR 型号列表，每页上限 100 条；「下载一览表」是表单 POST，不是文件链接 | `scripts/sites/panasonic_models.py`：逐页取 `form_build_id` + 全选当页型号，POST `op=下载一览表` 取 CSV；停产表在 `/ea/eol/pt/<产品>/models`；行数不符会换会话重试一次 |
+| 松下实测异常 | 首次试跑第 1 页返回 171 行（声明 100），复跑恢复 | 不要采信单次导出结果，必须对账；对不上先重试再判定 |
 
 这些是线索，不是保证。每次仍以当前页面和响应为准。
 
